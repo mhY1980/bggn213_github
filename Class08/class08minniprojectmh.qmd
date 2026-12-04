@@ -1,0 +1,228 @@
+---
+title: "class08minni project"
+author: "Maryam Howayer"
+format: "pdf"
+toc: true 
+---
+
+## Background
+The goal of this minni project is to epxlore a compelte analysis using unsupersised learning methods covered in class. 
+
+Today we will analyze a biposy data-set from the ffine needle aspirations FNA of breast mass  
+
+## Data Import and preparing the data 
+this data is made avaliable for download. we can read it via `read.cv()`
+
+```{r}
+#read.csv("WisconsinCancer.csv")
+```
+
+```{r}
+fna.data <- "WisconsinCancer.csv"
+wisc.df <- read.csv (fna.data, row.names=1)
+```
+
+```{r}
+head(wisc.df, 4)
+```
+
+Here we will Remove the first `diagnosis` colum from the data set  and then we can analyze and store it in a vector later
+
+```{r}
+diagnosis <- wisc.df$diagnosis
+wisc.data <- wisc.df[,-1]
+```
+
+
+
+## Exploratory Analysis 
+
+>Q1-Q3 here 
+
+> Q1. How many observations are in this dataset?
+
+```{r}
+nrow (wisc.data)
+```
+
+> Q2.How many of the observations have a malignant diagnosis?
+
+```{r}
+table(wisc.df$diagnosis)
+```
+
+> Q3. How many variables/features in the data are suffixed with _mean?
+
+```{r}
+length(grep("_mean",colnames(wisc.data)))
+```
+
+## Principal Component analysis
+the main argument is `prcomp(x, scale=F, center=T)` one argument 
+
+we need to scale out data before pca and we can do this by setting the 
+`scale=True` input argument:
+
+```{r}
+wisc.pr <- prcomp(wisc.data, scale=T)
+```
+
+```{r}
+summary(wisc.pr)
+```
+
+```{r}
+library(ggplot2)
+```
+
+```{r}
+ggplot(wisc.pr$x) +
+aes(PC1, PC2, col=diagnosis) +
+  geom_point()
+```
+
+
+> Q4. From your results, what proportion of the original variance is captured by the first principal component (PC1)?
+
+the proportion of the orginal variance is captured by PC1 is 0.4427.
+
+> Q5. How many principal components (PCs) are required to describe at least 70% of the original variance in the data?
+
+ 3 principal components are needed to describe at least 70% of the original variance.
+
+> Q6. How many principal components (PCs) are required to describe at least 90% of the original variance in the data?
+
+7 principal components are required to describe at least 90% of the original variance in the Wisconsin Breast Cancer data
+
+> Q7. What stands out to you about this plot? Is it easy or difficult to understand? Why?
+
+using the biplot its pretty messy and the scale is all over the place, we will need to use a PCA to make sense of the plot. 
+
+```{r}
+biplot(wisc.pr)
+```
+
+> Q8. Generate a similar plot for principal components 1 and 3. What do you notice about these plots?
+
+```{r}
+ggplot(wisc.pr$x) +
+  aes(PC1, PC3, col=diagnosis) +
+  geom_point()
+```
+The data is spcefic because it represent the malignant vs he begingn condition. each individual dot represents a individual/sample that each cell that is similar clustered together. when ploted the second its pointing down the other direction
+
+> Q9. For the first principal component, what is the component of the loading vector (i.e. wisc.pr$rotation[,1]) for the feature concave.points_mean? This tells us how much this original feature contributes to the first PC. Are there any features with larger contributions than this one?
+
+the loading vector is : 
+```{r}
+wisc.pr$rotation["concave.points_mean", 1]
+```
+```{r}
+abs_loadings <- abs(wisc.pr$rotation[,1])
+summary(abs_loadings)
+```
+```{r}
+names(which.max(abs_loadings))
+```
+
+```{r}
+sort(abs_loadings, decreasing = TRUE)[1:5]
+```
+
+There are no larger value than the 0.2608538 for pc1 see the codes above because when I printed the rest and they rest was below 
+
+## Clustering 
+
+> Q10. Using the plot() and abline() functions, what is the height at which the clustering model has 4 clusters?
+
+Regular hierarchical clustering on the original data isn't really not helpful 
+
+```{r}
+d <- dist(scale(wisc.data))
+wisc.hc <- hclust(d)
+plot(wisc.hc)
+```
+
+
+> Q12.Which method gives your favorite results for the same data.dist dataset? Explain your reasoning.
+
+I prefer the ward.d2  method because it creates clusters with similar data points and keeps differences within each cluster small. the group becomes easier to compare against each other 
+
+
+## Combining methods 
+
+so far we have tired them seperately, now lets combine them" cluster ont he pc scores instead of the orginal 30 
+
+```{r}
+d <- dist( wisc.pr$x[,1:2] )
+wisc.pr.hclust <- hclust(d, method="ward.D2")
+plot(wisc.pr.hclust, labels=F)
+```
+
+```{r}
+grps <- cutree(wisc.pr.hclust, k=2)
+```
+
+How many do I have in each cluster? 
+
+```{r}
+table(grps)
+```
+
+```{r}
+table(diagnosis)
+```
+We can get a "cross-table" by asing table to look at both vectors:
+
+```{r}
+table(diagnosis, grps)
+```
+True Positives: 177 
+False Positives: 18 
+True Negative: 339 
+False Negative: 39
+
+Sensitivity: TP/(TP+FN)
+Specificity: TN/(TN+FP)
+
+
+
+> Q13. How well does the newly created hclust model with two clusters separate out the two “M” and “B” diagnoses?
+
+the new hclust goes into more depth such as the true positive and true negatives giving us more information than the previous groupings.
+
+The PCA-based hierarchical clustering model separates the diagnoses fairly well.
+
+
+> Q14. How well do the hierarchical clustering models you created in the previous sections (i.e. without first doing PCA) do in terms of separating the diagnoses? 
+
+```{r}
+grpsnopc <- cutree(wisc.hc, k=2)
+```
+
+```{r}
+table(diagnosis, grpsnopc)
+```
+
+The groups with nopc  did a poor job because here it only encompasses the 2 of the patients and didnt encomapss the rest. 
+
+
+## Predicting 
+
+```{r}
+#url <- "new_samples.csv"
+url <- "https://tinyurl.com/new-samples-CSV"
+new <- read.csv(url)
+npc <- predict(wisc.pr, newdata=new)
+npc
+```
+
+```{r}
+plot(wisc.pr$x[,1:2], col=grps)
+points(npc[,1], npc[,2], col="blue", pch=16, cex=3)
+text(npc[,1], npc[,2], c(1,2), col="white")
+```
+
+Q16. Which of these new patients should we prioritize for follow up based on your results?
+
+the patient that I would investigate is 2 because they fall the malignant group they need priority for treatment and the points are spaced out compared to patient 1. 
