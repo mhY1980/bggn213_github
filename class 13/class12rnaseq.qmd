@@ -1,0 +1,302 @@
+---
+title: "class 12: RNA-Seq with DEseq2"
+author: "Maryam Howayer"
+format: pdf
+toc: true
+---
+
+```{r}
+library(DESeq2)
+```
+
+## Background 
+
+The data for this hands-on session comes from a published RNA-seq experiment where airway smooth muscle cells were treated with dexamethasone, a synthetic glucocorticoid steroid with anti-inflammatory effects (Himes et al. 2014).
+
+## Data Import
+```{r}
+# Complete the missing code
+counts <- read.csv("airway_scaledcounts.csv", row.names=1)
+metadata <- read.csv("airway_metadata.csv")
+```
+
+
+> Q1. How many genes are in this data set 
+
+there are 38,694 genes in this data set 
+
+```{r}
+nrow(counts)
+```
+
+
+```{r}
+head(counts)
+```
+
+```{r}
+head(metadata)
+```
+
+
+> Q2. How many total smaples (experiments) and of those how man are "controls"  are there ?
+
+There are 8 total samples  in the meta data, there are 4 controls and 4 treated 
+
+```{r}
+nrow(metadata)
+```
+
+```{r}
+table(metadata$dex)
+```
+## Analysis 
+
+Let's extract out just the control sampels and seperate one with the treated 
+data.frame with the "treated" samples.
+
+```{r}
+control.inds <- metadata$dex == "control"
+control.counts <- counts[ , control.inds ]
+```
+
+```{r}
+head(control.counts)
+```
+
+
+now lets do this for the treated 
+
+```{r}
+treated.inds <- metadata$dex == "treated"
+treated.counts <- counts[ , treated.inds ]
+```
+
+```{r}
+head(treated.counts)
+```
+
+##  Toy differential gene expression
+
+For the controls:
+
+```{r}
+control.means <- rowMeans(control.counts)
+treated.means <-rowMeans(treated.counts)
+
+
+meancounts <- data.frame(control.means, treated.means)
+head(meancounts)
+```
+
+now lets make a plot for the defferential gene expression 
+
+```{r}
+plot(meancounts)
+```
+
+
+
+
+> Q3. How would you make the above code in either approach more robust? Is there a function that could help here?
+
+A: 
+
+
+> Q4. Follow the same procedure for the treated samples
+
+A: See above 
+
+> Q5 (b).You could also use the ggplot2 package to make this figure producing the plot below. What geom_?() function would you use for this plot?
+
+A: we would use alpha=0.2  within the geom_point 
+
+
+```{r}
+library (ggplot2)
+
+ggplot(meancounts) + 
+  aes(control.means, treated.means) +
+geom_point(alpha=0.2)
+```
+
+
+> Q6. Try plotting both axes on a log scale. What is the argument to plot() that allows you to do this? 
+
+
+```{r}
+plot(meancounts, log="xy")
+```
+
+We often use the metric of 'fold change' this is just the log function of the treated over control (fold change twice as much)
+
+
+```{r}
+log2(20/20)
+```
+
+```{r}
+log2(40/20)
+```
+
+```{r}
+log2(40/10)
+```
+
+```{r}
+meancounts$log2fc <- log2(meancounts$treated.means/
+                          meancounts$control.means)
+head(meancounts)
+```
+
+
+The odd NaN THE -iNF Values are due to the zero count genes that we need to remove for doing nay real analysis as we cant say anything about  them anways (we have no data for them), we need to get rid of the zero counts !!!
+
+```{r}
+to.keep <- rowSums (meancounts[ ,1:2] ) > 10 
+mycounts <- meancounts[to.keep, ]
+
+```
+
+> Q. How many genes do we have left after the filtering ?
+ 
+ A: 16,490 genes are left after flitering 
+
+> Q. How many genes are "upregulated" with the log2fc >= +2?
+
+A: 127 are up regulated
+
+```{r}
+up.ind <- mycounts$log2fc >= 2
+sum(up.ind)
+```
+
+```{r}
+up.ind   <- mycounts$log2fc > 2
+down.ind <- mycounts$log2fc < (-2)
+```
+
+Q8. Using the up.ind vector above can you determine how many up regulated genes we have at the greater than 2 fc level? 
+
+```{r}
+sum(up.ind)
+```
+
+Q9. Using the down.ind vector above can you determine how many down regulated genes we have at the greater than 2 fc level? 
+
+```{r}
+sum(down.ind)
+```
+
+Q10. Do you trust these results? Why or why not?
+
+A: No I do not trust the results because only based on the fold change;fold change. Fold change can be large without being statistically significant e.g., based on p-values/variance. we havent done anything yet to determine whether the differences are significant, so the current list is likely misleading 
+
+
+## DESeq Analysis 
+
+Ok lets fo this porperly and put some stats behind these numbers 
+```{r, message=FALSE}
+library(DESeq2)
+```
+
+For DEseq we need to supply three things in a very spcefic data structure :
+
+- the countData (our counts)
+-colData (this is our meta data)
+-Design (the set up of out experiments)
+dds=Deseq
+
+```{r}
+dds <- DESeqDataSetFromMatrix(countData = counts,
+                              colData = metadata,
+                              design = ~dex)
+```
+
+```{r}
+dds <- DESeq(dds)
+```
+
+```{r}
+res <- results(dds)
+head(res)
+```
+
+```{r}
+20000 * 0.05 
+```
+## Save our results 
+
+```{r}
+write.csv(res, file="my_results.csv")
+```
+
+## Summary results figure 
+
+A common summary figure that combines Log2Fodld change with the adjusted P-vaules and its called a volcano plot :
+
+```{r}
+ggplot(res) +
+  aes(log2FoldChange, -log(padj)) +
+  geom_point() + 
+  geom_vline(xintercept = c(+2,-2), col="magenta") +
+  geom_hline(yintercept= -log(0.05), col="magenta")
+```
+
+lets add some color
+
+```{r}
+# Setup our custom point color vector
+my_cols <- rep("gray", nrow(res))
+my_cols[res$log2FoldChange >= 2] <- "pink"
+my_cols[res$log2FoldChange <= -2] <- "lightblue"
+my_cols[res$padj > 0.05] <- "gray"
+
+ggplot(res) +
+  aes(log2FoldChange, -log(padj)) +
+  geom_point(col=my_cols) + 
+  geom_vline(xintercept = c(+2,-2), col="magenta") +
+  geom_hline(yintercept= -log(0.05), col="magenta")
+```
+
+
+## Adding annotation data 
+
+```{r}
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+```
+ >Q.11 Run the mapIds() function two more times to add the Entrez ID and UniProt accession and GENENAME as new columns called res$entrez, res$uniprot and res$genename.
+
+
+```{r}
+columns(org.Hs.eg.db)
+```
+
+
+```{r}
+res$symbol <- mapIds(org.Hs.eg.db,
+                     keys=row.names(res), # Our genenames
+                     keytype="ENSEMBL",        # The format of our genenames
+                     column="SYMBOL",          # The new format we want to add
+                     multiVals="first")
+res$genename  <- mapIds(org.Hs.eg.db,
+                     keys=row.names(res), # Our genenames
+                     keytype="ENSEMBL",        # The format of our genenames
+                     column="GENENAME",          # The new format we want to add 
+                     multiVals="first")
+res$entrez <- mapIds(org.Hs.eg.db,
+                     keys=row.names(res), # Our genenames
+                     keytype="ENSEMBL",        # The format of our genenames
+                     column="ENTREZID",          # The new format we want to add 
+                     multiVals="first")
+head(res)
+```
+
+#Write a file to save this 
+
+```{r}
+write.csv(res, file= "my_results_annotated.csv")
+```
+
+

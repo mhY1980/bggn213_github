@@ -1,0 +1,181 @@
+---
+title: "Fing a Gene "
+author: "Maryam Howayer"
+format: pdf
+toc: true
+---
+
+## Heat Maps/ loading the alingment 
+
+```{r}
+library(bio3d)
+
+alignment <- read.fasta("clustal.aln-fasta")
+
+identity_matrix <- seqidentity(alignment)
+
+identity_matrix
+```
+
+## Heat map Generation 
+
+```{r}
+blue_red_colors <- colorRampPalette(
+  c("#2166AC", "#F7F7F7", "#B2182B")
+)(256)
+
+```
+
+
+```{r}
+heatmap(
+  identity_matrix,
+  col = blue_red_colors,
+  scale = "none",
+  margins = c(10, 10),
+  cexRow = 0.8,
+  cexCol = 0.8,
+  main = "KIF3A Sequence Identity Heatmap"
+)
+```
+
+## top 3 unique hits 
+
+```{r}
+# Q8: Select the Rat representative sequence
+
+# Load the aligned FASTA file
+alignment <- read.fasta(
+  "clustal.aln-fasta",
+  to.upper = TRUE
+)
+
+# Identify the Rat sequence
+i <- grep(
+  "Rat",
+  alignment$id,
+  ignore.case = TRUE
+)
+
+# Combine the aligned Rat sequence into one sequence
+query <- paste(
+  alignment$ali[i, ],
+  collapse = ""
+)
+
+# Remove alignment gaps
+query <- gsub("-", "", query)
+
+# Display the sequence length
+nchar(query)
+```
+
+
+```{r}
+identity_no_self <- identity_matrix
+
+diag(identity_no_self) <- NA
+
+best_index <- which.max(
+  rowMeans(identity_no_self, na.rm = TRUE)
+)
+
+alignment$id[best_index]
+```
+
+```{r}
+query <- paste(
+  alignment$ali[best_index, ],
+  collapse = ""
+)
+
+query <- gsub("[-.]", "", query)
+
+cat(
+  ">KIF3A_best_representative\n",
+  query,
+  "\n"
+)
+```
+
+
+```{r}
+writeLines(
+  c(">KIF3A_best_representative_Rat", query),
+  "KIF3A_best_representative_Rat.fasta"
+)
+```
+
+```{r}
+# Get annotations for top PDB structures
+pdb_ids <- c("3B6U", "9W9H", "3B6V")
+
+annotations <- pdb.annotate(
+  pdb_ids,
+  anno.terms = c(
+    "structureId",
+    "experimentalTechnique",
+    "resolution",
+    "source"
+  ),
+  unique = TRUE
+)
+
+annotations
+```
+
+```{r}
+# Create final Q8 PDB results table
+Q8_table <- data.frame(
+  PDB_ID = c("3B6U", "9W9H", "3B6V"),
+  E_value = c("0.0", "2e-154", "1e-153"),
+  Sequence_identity = c("68.73%", "98.65%", "57.67%"),
+  Source_organism = annotations$source,
+  Experimental_method = annotations$experimentalTechnique,
+  Resolution_A = annotations$resolution
+)
+
+Q8_table
+```
+
+
+```{r}
+top3 <- data.frame(
+  pdb.id = c("3B6U_A", "9W9H_A", "3B6V_A"),
+  pdb4 = c("3B6U", "9W9H", "3B6V"),
+  evalue = c("0.0", "2e-154", "1e-153"),
+  identity = c("68.73%", "98.65%", "57.67%")
+)
+
+top3
+```
+
+```{r}
+pdb_ids <- c("3B6U", "9W9H", "3B6V")
+
+annotations <- pdb.annotate(
+  pdb_ids,
+  anno.terms = c(
+    "structureId",
+    "experimentalTechnique",
+    "resolution",
+    "source"
+  ),
+  unique = TRUE
+)
+
+annotations
+```
+
+```{r}
+top3 <- data.frame(
+  pdb.id = c("3B6U_A", "9W9H_A", "3B6V_A"),
+  pdb4 = c("3B6U", "9W9H", "3B6V"),
+  evalue = c("0.0", "2e-154", "1e-153"),
+  identity = c("68.73%", "98.65%", "57.67%")
+)
+
+top3
+annotations
+```
+
